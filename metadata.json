@@ -1,0 +1,5 @@
+{
+  "name": "ZERO LEAGUE Result Sheet",
+  "description": "ZERO LEAGUEの試合結果シート作成・管理アプリ。重複組み合わせチェックや参加上限チェック機能を搭載。",
+  "requestFramePermissions": []
+}
