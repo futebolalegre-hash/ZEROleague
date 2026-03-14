@@ -20,6 +20,9 @@ export default function App() {
   const [gameStates, setGameStates] = useState<GameState[]>(
     GAMES.map(g => ({ gameNumber: g.number, playerIds: Array(g.playerCount).fill(''), win: null }))
   );
+  const [homeTeamName, setHomeTeamName] = useState('HOME');
+  const [awayTeamName, setAwayTeamName] = useState('AWAY');
+  const [myTeamSide, setMyTeamSide] = useState<'HOME' | 'AWAY'>('HOME');
   const [expandedGame, setExpandedGame] = useState<number | null>(1);
   const [showSummary, setShowSummary] = useState(false);
 
@@ -28,7 +31,15 @@ export default function App() {
     const saved = localStorage.getItem('zero-league-state');
     if (saved) {
       try {
-        setGameStates(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setGameStates(parsed);
+        } else if (parsed.gameStates) {
+          setGameStates(parsed.gameStates);
+          if (parsed.homeTeamName) setHomeTeamName(parsed.homeTeamName);
+          if (parsed.awayTeamName) setAwayTeamName(parsed.awayTeamName);
+          if (parsed.myTeamSide) setMyTeamSide(parsed.myTeamSide);
+        }
       } catch (e) {
         console.error("Failed to load state", e);
       }
@@ -37,8 +48,14 @@ export default function App() {
 
   // Save to local storage on change
   useEffect(() => {
-    localStorage.setItem('zero-league-state', JSON.stringify(gameStates));
-  }, [gameStates]);
+    const stateToSave = {
+      gameStates,
+      homeTeamName,
+      awayTeamName,
+      myTeamSide
+    };
+    localStorage.setItem('zero-league-state', JSON.stringify(stateToSave));
+  }, [gameStates, homeTeamName, awayTeamName, myTeamSide]);
 
   const handlePlayerChange = (gameNumber: number, playerIndex: number, playerId: string) => {
     setGameStates(prev => prev.map(gs => {
@@ -63,6 +80,9 @@ export default function App() {
   const resetAll = () => {
     if (window.confirm('全ての入力をリセットしますか？')) {
       setGameStates(GAMES.map(g => ({ gameNumber: g.number, playerIds: Array(g.playerCount).fill(''), win: null })));
+      setHomeTeamName('HOME');
+      setAwayTeamName('AWAY');
+      setMyTeamSide('HOME');
       localStorage.removeItem('zero-league-state');
     }
   };
@@ -161,8 +181,27 @@ export default function App() {
     return { results, playerStats };
   }, [gameStates]);
 
-  const totalWins = gameStates.filter(gs => gs.win === true).length;
-  const totalLosses = gameStates.filter(gs => gs.win === false).length;
+  const homeScore = useMemo(() => {
+    return gameStates.reduce((acc, gs) => {
+      if (gs.win === null) return acc;
+      if (myTeamSide === 'HOME') {
+        return gs.win ? acc + 1 : acc;
+      } else {
+        return gs.win ? acc : acc + 1;
+      }
+    }, 0);
+  }, [gameStates, myTeamSide]);
+
+  const awayScore = useMemo(() => {
+    return gameStates.reduce((acc, gs) => {
+      if (gs.win === null) return acc;
+      if (myTeamSide === 'AWAY') {
+        return gs.win ? acc + 1 : acc;
+      } else {
+        return gs.win ? acc : acc + 1;
+      }
+    }, 0);
+  }, [gameStates, myTeamSide]);
 
   return (
     <div className="min-h-screen bg-[#F5F5F0] text-[#141414] font-sans pb-20">
@@ -192,15 +231,60 @@ export default function App() {
 
       <main className="max-w-2xl mx-auto p-4 space-y-4">
         {/* Score Summary */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-black/5 flex justify-between items-center">
-          <div className="text-center flex-1">
-            <p className="text-[10px] uppercase tracking-widest opacity-50 mb-1">HOME</p>
-            <p className="text-4xl font-bold font-mono">{totalWins}</p>
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-black/5 flex justify-between items-center relative overflow-hidden">
+          {/* My Team Indicator Background */}
+          <motion.div 
+            animate={{ x: myTeamSide === 'HOME' ? '0%' : '100%' }}
+            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            className="absolute inset-y-0 left-0 w-1/2 bg-emerald-50/50 pointer-events-none"
+          />
+
+          <div className="text-center flex-1 z-10">
+            <div className="flex flex-col items-center gap-1">
+              <input 
+                type="text"
+                value={homeTeamName}
+                onChange={(e) => setHomeTeamName(e.target.value)}
+                className="w-full text-[10px] uppercase tracking-widest opacity-50 text-center bg-transparent border-none focus:outline-none focus:opacity-100 placeholder:opacity-30"
+                placeholder="HOME TEAM"
+              />
+              <button 
+                onClick={() => setMyTeamSide('HOME')}
+                className={`px-2 py-0.5 rounded-full text-[8px] font-bold tracking-tighter transition-all ${
+                  myTeamSide === 'HOME' 
+                    ? 'bg-emerald-500 text-white' 
+                    : 'bg-black/5 text-black/30 hover:bg-black/10'
+                }`}
+              >
+                {myTeamSide === 'HOME' ? 'MY TEAM' : 'SET AS MY TEAM'}
+              </button>
+            </div>
+            <p className="text-4xl font-bold font-mono mt-2">{homeScore}</p>
           </div>
-          <div className="px-4 text-2xl font-light opacity-20 italic">VS</div>
-          <div className="text-center flex-1">
-            <p className="text-[10px] uppercase tracking-widest opacity-50 mb-1">AWAY</p>
-            <p className="text-4xl font-bold font-mono">{totalLosses}</p>
+
+          <div className="px-4 text-2xl font-light opacity-20 italic z-10">VS</div>
+
+          <div className="text-center flex-1 z-10">
+            <div className="flex flex-col items-center gap-1">
+              <input 
+                type="text"
+                value={awayTeamName}
+                onChange={(e) => setAwayTeamName(e.target.value)}
+                className="w-full text-[10px] uppercase tracking-widest opacity-50 text-center bg-transparent border-none focus:outline-none focus:opacity-100 placeholder:opacity-30"
+                placeholder="AWAY TEAM"
+              />
+              <button 
+                onClick={() => setMyTeamSide('AWAY')}
+                className={`px-2 py-0.5 rounded-full text-[8px] font-bold tracking-tighter transition-all ${
+                  myTeamSide === 'AWAY' 
+                    ? 'bg-emerald-500 text-white' 
+                    : 'bg-black/5 text-black/30 hover:bg-black/10'
+                }`}
+              >
+                {myTeamSide === 'AWAY' ? 'MY TEAM' : 'SET AS MY TEAM'}
+              </button>
+            </div>
+            <p className="text-4xl font-bold font-mono mt-2">{awayScore}</p>
           </div>
         </div>
 
